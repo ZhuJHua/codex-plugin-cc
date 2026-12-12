@@ -319,7 +319,12 @@ rl.on("line", (line) => {
         if (BEHAVIOR === "catalog-unsupported") { send({ id: message.id, error: { code: -32601, message: "Unsupported method: model/list" } }); break; }
         state.catalogRequests = (state.catalogRequests || 0) + 1;
         saveState(state);
-        if (BEHAVIOR === "catalog-paged" && !message.params.cursor) {
+        if (BEHAVIOR === "astra-default") {
+          send({ id: message.id, result: { data: [
+            { id: "gpt-6.3-astra", model: "gpt-6.3-astra", isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: "high" }, { reasoningEffort: "persistent" }] },
+            { id: "known-model", model: "known-model", isDefault: false, supportedReasoningEfforts: [{ reasoningEffort: "high" }] }
+          ], nextCursor: null } });
+        } else if (BEHAVIOR === "catalog-paged" && !message.params.cursor) {
           send({ id: message.id, result: { data: [{ id: "other-model", model: "other-model", isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: "ultra" }] }], nextCursor: "second-page" } });
         } else send({ id: message.id, result: { data: [{ id: "known-model", model: "known-model", isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }] }], nextCursor: null } });
         break;
@@ -338,7 +343,8 @@ rl.on("line", (line) => {
         liveThreadIds.add(thread.id);
         state.lastThreadStart = message.params;
         saveState(state);
-        const defaultModel = BEHAVIOR === "gpt-6.2-default" ? "gpt-6.2-astra" : "gpt-5.4";
+        const defaultModel = BEHAVIOR === "astra-default" ? "gpt-6.3-astra" :
+          BEHAVIOR === "gpt-6.2-default" ? "gpt-6.2-astra" : "gpt-5.4";
         send({ id: message.id, result: { thread: buildThread(thread), model: message.params.model || defaultModel, modelProvider: "openai", serviceTier: null, cwd: thread.cwd, approvalPolicy: "never", sandbox: thread.sandbox, reasoningEffort: BEHAVIOR === "turn-rpc-rejected" ? "high" : BEHAVIOR === "capacity-rpc-once" ? "medium" : null } });
         send({ method: "thread/started", params: { thread: { id: thread.id } } });
         break;

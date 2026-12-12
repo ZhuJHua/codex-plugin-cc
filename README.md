@@ -206,9 +206,11 @@ Task and review commands wait by default. Select `--background` explicitly when 
 
 `review`, `adversarial-review`, `status`, `result`, and `await` are model-callable. Reviews require the user's request or an accepted plan that includes them. Cancellation requires an explicit request to stop a job; transfer stays a manual command. A routine handoff runs directly from the main session. For independent parallel tasks or useful context isolation, Claude can still invoke `Agent(subagent_type: "codex:codex-rescue")`; the agent is a forwarding compatibility entrypoint, not a separate runtime.
 
-The `codex-prompting` skill carries version-neutral delegation guidance. A complete request and agreed plan are preserved. Fresh tasks receive a short handoff contract asking for the outcome, changed files, verification results, and remaining blockers; resumed tasks receive only the new instruction. Explicit user output formats take precedence. Models and effort continue to come from your Codex configuration or explicit flags. The legacy `spark` alias is resolved by the runtime.
+The `codex-prompting` skill carries version-neutral delegation guidance. A complete request and agreed plan are preserved. Fresh tasks receive a short handoff contract. Resumed tasks receive only the new instruction. Explicit user output formats take precedence. Models and effort continue to come from your Codex configuration or explicit flags. The legacy `spark` alias is resolved by the runtime.
 
-After Codex resolves the model for a fresh task, the plugin adds guidance for the OpenAI GPT-6 / GPT-6.1 family or the GPT-6.2 family. Other models use the generic handoff contract. See [prompt design and validation](docs/prompting.md) for the two variants.
+Fresh tasks use the resolved OpenAI model to select guidance for GPT-6, GPT-6.1, GPT-6.2 or GPT-6.3 Astra. Astra 6.3 checks assumptions and reports changes, verification results and blockers when relevant. Other models and providers use the generic handoff contract.
+
+For long-running tasks and adversarial reviews, select `--effort persistent` when your Codex model supports [Persistent mode](https://learn.chatgpt.com/docs/long-running-work?surface=cli). Omit the flag to keep your configured effort. Native review does not accept `--effort`.
 
 Adversarial reviews require evidence for material findings and report limitations when inspection is incomplete. The optional stop gate considers only changes attributable to the previous turn; if the runtime has no evidence to attribute edits to that turn, it allows the stop with a limitation instead of treating all dirty files as new changes.
 
