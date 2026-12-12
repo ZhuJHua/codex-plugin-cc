@@ -24,7 +24,7 @@ Tasks have no default total deadline. `--job-timeout-ms` sets one explicitly; co
 
 ## Interfaces and metadata
 
-- `await <job-id>` waits for that exact job without resubmission. `--timeout-ms` exits 124 while work continues. Without a wait timeout it waits indefinitely.
+- `await <job-id>` waits for that exact job without resubmission. `--timeout-ms` exits 124 while work continues. The default observer timeout is nine minutes.
 - `task --thread <thread-id>` resumes the selected persistent thread. `--resume-last` remains a convenience that selects within the current Claude session.
 - Normal argv task text and text after `--` stay literal. `--raw-args` explicitly decodes a slash-command control prefix while preserving the remaining task text. Use reliable shell quoting or a prompt file for substituted Markdown arguments.
 - Native `review --effort` is rejected because its protocol does not expose that control. Adversarial review sends effort in `turn/start`. Model capability validation uses runtime model catalogs, with server validation for unknown models, custom providers and older CLIs without `model/list`. Authentication/network errors remain visible.
@@ -33,7 +33,11 @@ New task records use the neutral `task` kind label. The root turn-start notifica
 
 Text stdout retains the result format. JSON stdout contains one result object. Progress and early job/result/log credentials go to stderr. Captured stderr is ANSI-stripped and kept in the log and `meta.diagnostic.stderr`; successful rendered results and their progress stream suppress stderr noise. Failed reviews retain sanitized failure diagnostics. Existing JSON fields remain; additive `meta` includes `schemaVersion`, `jobId`, `turnId`, `jobStatus`, `logFile`, `resultFile`, requested/resolved configuration and sources, diagnostics and a recovery command. Native reviewer effort is explicitly unexposed. File/command observations are evidence, not a complete Git diff or proof that all verification passed.
 
-Persistent tasks retry only explicit capacity/server-overloaded failures, at most twice after 5 and 15 seconds. Each retry uses the same thread and effective configuration with a continuation instruction. Authentication errors, disconnects and uncertain timeouts are not replayed. Review failures offer a fresh review command rather than promising same-thread recovery.
+Tasks retry explicit capacity errors at most twice after 5 and 15 seconds on the same thread, preserving effective settings. A rejected `turn/start` without turn activity retries the exact pending input. After acceptance, retries send a continuation so completed actions are not repeated. A rejection after observed turn activity, disconnect or timeout does not trigger automatic replay.
+
+## Adversarial review outcomes
+
+Check the terminal job status before interpreting `reviewOutcome`. A completed review can report `approve`, `needs-attention` with concrete findings, or `inconclusive` with a missing verification step. Only `approve` clears the target. Invalid JSON, malformed findings and inconsistent verdicts fail the job with `invalid-output` and retain the raw response. A failed model turn reports `unavailable`. Dispatch and transport failures may end before a review payload exists. Native review keeps its own output format.
 
 ## Paired live evaluation
 

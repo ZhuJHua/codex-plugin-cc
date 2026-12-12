@@ -8,6 +8,7 @@ The plugin uses the local Codex harness. Model and reasoning effort are selected
 | --- | --- |
 | OpenAI `gpt-6` and `gpt-6.1` variants | Complete authorized work before asking about a blocker, use checks proportional to the change, and give a concise handoff. [GPT-6 / GPT-6.1 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra#prompting-best-practices) |
 | OpenAI `gpt-6.2` variants | Proceed on reasonable, reversible assumptions, check the requested outcome before handing back, reuse repository patterns, and give a self-contained handoff. [GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra#prompting-best-practices) |
+| OpenAI `gpt-6.3-astra` and its snapshots | Check assumptions against evidence, try alternatives within scope, complete unblocked work and verify the requested result. Report relevant changes, checks and blockers in the requested format. [GPT-6.3 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra#prompting-best-practices) |
 | Other models or providers | Use the generic task contract. |
 
 Resumed turns send only the new instruction or continuation message, leaving earlier turn input intact. The Claude-side delegation skill, adversarial review, and stop gate use shared instructions across models. The review prompts focus on evidence and the output contract for each review. Codex supplies the native reviewer.

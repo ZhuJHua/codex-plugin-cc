@@ -1,3 +1,4 @@
+import { validateReviewResultShape } from "./review-output.mjs";
 import { sanitizeStderr } from "./diagnostics.mjs";
 function severityRank(severity) {
   switch (severity) {
@@ -20,25 +21,6 @@ function formatLineRange(finding) {
     return `:${finding.line_start}`;
   }
   return `:${finding.line_start}-${finding.line_end}`;
-}
-
-function validateReviewResultShape(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return "Expected a top-level JSON object.";
-  }
-  if (typeof data.verdict !== "string" || !data.verdict.trim()) {
-    return "Missing string `verdict`.";
-  }
-  if (typeof data.summary !== "string" || !data.summary.trim()) {
-    return "Missing string `summary`.";
-  }
-  if (!Array.isArray(data.findings)) {
-    return "Missing array `findings`.";
-  }
-  if (!Array.isArray(data.next_steps)) {
-    return "Missing array `next_steps`.";
-  }
-  return null;
 }
 
 function normalizeReviewFinding(finding, index) {
@@ -266,7 +248,9 @@ export function renderReviewResult(parsedResult, meta) {
     ""
   ];
 
-  if (findings.length === 0) {
+  if (data.verdict === "inconclusive") {
+    lines.push("Review incomplete. Verification is still required.");
+  } else if (findings.length === 0) {
     lines.push("No material findings.");
   } else {
     lines.push("Findings:");

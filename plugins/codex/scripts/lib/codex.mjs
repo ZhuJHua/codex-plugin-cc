@@ -590,7 +590,14 @@ async function captureTurn(client, threadId, startRequest, options = {}) {
   void aborted.catch(() => {});
   try {
     options.signal?.throwIfAborted();
-    const response = await Promise.race([startRequest(), disconnected, aborted]);
+    const start = startRequest().catch(error => {
+      // An RPC rejection can be replayed only if the server showed no turn activity.
+      const activity = state.bufferedNotifications.some(({ method }) =>
+        method === "error" || method.startsWith("turn/") || method.startsWith("item/"));
+      if (error.rpcCode != null && !activity) error.startRejected = true;
+      throw error;
+    });
+    const response = await Promise.race([start, disconnected, aborted]);
     options.onResponse?.(response, state);
     state.turnId = response.turn?.id ?? null;
     emitProgress(state.onProgress, `Turn accepted (${state.turnId ?? "pending"}).`, "starting", { threadId: state.threadId, turnId: state.turnId });

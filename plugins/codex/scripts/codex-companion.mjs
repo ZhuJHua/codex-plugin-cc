@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { validateReviewResultShape } from "./lib/review-output.mjs";
 import { sanitizeStderr } from "./lib/diagnostics.mjs";
 import { createJobProgressReader, DEFAULT_OBSERVER_TIMEOUT_MS } from "./lib/job-observer.mjs";
 import fs from "node:fs";
@@ -75,7 +76,7 @@ const ROOT_DIR = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const REVIEW_SCHEMA = path.join(ROOT_DIR, "schemas", "review-output.schema.json");
 const DEFAULT_STATUS_WAIT_TIMEOUT_MS = 240000;
 const DEFAULT_STATUS_POLL_INTERVAL_MS = 2000;
-const VALID_REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+const VALID_REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
 const MODEL_ALIASES = new Map([["spark", "gpt-5.3-codex-spark"]]);
 const STOP_REVIEW_TASK_MARKER = "Run a stop-gate review of the previous Claude turn.";
 
@@ -129,7 +130,7 @@ function normalizeReasoningEffort(effort) {
   }
   if (!VALID_REASONING_EFFORTS.has(normalized)) {
     throw new Error(
-      `Unsupported reasoning effort "${effort}". Use one of: none, minimal, low, medium, high, xhigh, max, ultra (subject to model support).`
+      `Unsupported reasoning effort "${effort}". Use one of: ${[...VALID_REASONING_EFFORTS].join(", ")} (subject to model support).`
     );
   }
   return normalized;
@@ -421,10 +422,15 @@ async function executeReviewRun(request) {
     status: result.status,
     failureMessage: result.error?.message ?? (result.status ? result.stderr : "")
   });
+  const validationError = result.status ? null : parsed.parseError || validateReviewResultShape(parsed.parsed);
+  const invalid = Boolean(validationError);
+  const reviewOutcome = result.status ? "unavailable" : invalid ? "invalid-output" : parsed.parsed.verdict;
+  const error = invalid ? { message: `Invalid review output: ${validationError}` } : result.error;
   const payload = {
     review: reviewName,
+    reviewOutcome,
     target,
-    error: result.error ?? null, resolved: result.resolved,
+    error: error ?? null, resolved: result.resolved,
     threadId: result.threadId,
     context: {
       repoRoot: context.repoRoot,
@@ -432,19 +438,19 @@ async function executeReviewRun(request) {
       summary: context.summary
     },
     codex: {
-      status: result.status,
+      status: invalid ? 1 : result.status,
       stderr: result.stderr,
       stdout: result.finalMessage,
       reasoning: result.reasoningSummary
     },
-    result: parsed.parsed,
+    result: result.status || invalid ? null : parsed.parsed,
     rawOutput: parsed.rawOutput,
-    parseError: parsed.parseError,
+    parseError: validationError ?? parsed.parseError,
     reasoningSummary: result.reasoningSummary
   };
 
   return {
-    exitStatus: result.status,
+    exitStatus: invalid ? 1 : result.status,
     threadId: result.threadId,
     turnId: result.turnId,
     payload,
@@ -453,7 +459,7 @@ async function executeReviewRun(request) {
       targetLabel: context.target.label,
       reasoningSummary: result.reasoningSummary
     }) + (result.status ? `\nReview failed: ${result.error?.message ?? result.stderr ?? "No terminal success."}\n` : ""),
-    summary: parsed.parsed?.summary ?? parsed.parseError ?? firstMeaningfulLine(result.finalMessage, `${reviewName} finished.`),
+    summary: error?.message ?? parsed.parsed?.summary ?? validationError ?? firstMeaningfulLine(result.finalMessage, `${reviewName} finished.`),
     jobTitle: `Codex ${reviewName}`,
     jobClass: "review",
     targetLabel: context.target.label
@@ -491,13 +497,19 @@ async function executeTaskRun(request) {
   let modelProvider;
   let frozenSandboxPolicy;
   let frozenApprovalPolicy;
+  let prompt = request.prompt;
+  let accepted = false;
+  const useTaskTemplate = !resumeThreadId && prompt && !prompt.startsWith(STOP_REVIEW_TASK_MARKER);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     request.signal?.throwIfAborted();
-    const useTaskTemplate = !attempt && !resumeThreadId && request.prompt && !request.prompt.startsWith(STOP_REVIEW_TASK_MARKER);
     try { result = await runAppServerTurn(workspaceRoot, {
       resumeThreadId,
-      prompt: attempt ? "Continue the interrupted task from this thread. Inspect already applied changes before proceeding; do not repeat completed actions." : request.prompt,
-      formatPrompt: useTaskTemplate ? (text, resolved) => buildTaskPrompt(ROOT_DIR, text, resolved) : undefined,
+      prompt,
+      // Preserve the exact input, including model guidance, if turn/start is rejected.
+      formatPrompt: !attempt && useTaskTemplate ? (text, resolved) => {
+        prompt = buildTaskPrompt(ROOT_DIR, text, resolved);
+        return prompt;
+      } : undefined,
       defaultPrompt: DEFAULT_CONTINUE_PROMPT,
       model, effort, modelProvider, sandboxPolicy: frozenSandboxPolicy, approvalPolicy: frozenApprovalPolicy, network: request.network, sandbox: resolveTaskSandbox(request),
       signal: request.signal, onProgress: request.onProgress,
@@ -505,11 +517,23 @@ async function executeTaskRun(request) {
       threadName: resumeThreadId ? null : buildPersistentTaskThreadName(request.prompt || DEFAULT_CONTINUE_PROMPT)
     }); } catch (error) {
       const current = request.jobId ? readJob(workspaceRoot, request.jobId) : null;
-      if (!error.rpcCode || !/at capacity|server.?overload/i.test(JSON.stringify(error.data ?? error.message)) || !current?.threadId) throw error;
-      result = { status: 1, threadId: current.threadId, turnId: current.turnId, resolved: current.resolved, error: { message: error.message, data: error.data }, finalMessage: current.partialOutput ?? "", stderr: "", touchedFiles: [], reasoningSummary: [] };
+      if (!error.startRejected || !/at capacity|server.?overload/i.test(JSON.stringify(error.data ?? error.message)) || !current?.threadId) throw error;
+      result = { status: 1, startRejected: true, threadId: current.threadId, turnId: null, resolved: current.resolved, error: { message: error.message, data: error.data }, finalMessage: current.partialOutput ?? "", stderr: "", touchedFiles: [], reasoningSummary: [] };
     }
     const capacity = result.status !== 0 && /at capacity|server.?overload/i.test(JSON.stringify(result.error ?? {}));
-    if (!capacity || attempt === 2 || !result.threadId) break;
+    if (!capacity || !result.threadId) break;
+    if (attempt === 2) {
+      if (result.startRejected && !accepted) {
+        throw Object.assign(new Error("Capacity retries exhausted before turn acceptance. Resubmit the original request."), {
+          code: "TURN_NOT_ACCEPTED", data: result.error
+        });
+      }
+      break;
+    }
+    if (!result.startRejected) {
+      accepted = true;
+      prompt = "Continue the interrupted task from this thread. Inspect already applied changes before proceeding; do not repeat completed actions.";
+    }
     resumeThreadId = result.threadId;
     model = result.resolved?.model ?? model;
     effort = request.effort ?? result.resolved?.effort ?? effort;

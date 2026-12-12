@@ -24,7 +24,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/codex-companion.mjs" task --raw-args "$ARGUM
 - Forward `--network` only when explicitly selected. It enables workspace-write with networking, including permitted loopback sockets, while retaining filesystem restrictions. It implies write and cannot be combined with `--full-access`. Never add either permission flag merely to recover from a failure.
 
 - Wait for the result by default, including when `--wait` is supplied. Forward `--background` to the companion only when the user selected it; the runner owns background execution. Do not also put the companion inside a Claude background shell to detach it.
-- Preserve selected `--model` and `--effort`; leave them unset otherwise. The runtime resolves aliases and validates model capabilities.
+- Preserve `--model` and `--effort` selected by the user or accepted workflow. User choices take priority. Leave both unset when unspecified. The runtime resolves aliases and validates model capabilities.
 - Forward `--full-access` only when explicitly supplied before the task text for this invocation. It disables the Codex sandbox and permits network access and writes outside the repository without approval prompts. Never infer it from an earlier task or add it after a failure; mentions inside task text remain text.
 - Honor `--resume` and `--fresh`. The runtime maps `--resume` to `--resume-last`; use only the new instruction when continuing a thread. For an unambiguous follow-up, resume; for clearly independent work, start fresh.
 - If the relationship to earlier work is genuinely ambiguous, query the helper below. If `available: true`, ask once whether to continue or start fresh. Do not repeat an already resolved choice.
