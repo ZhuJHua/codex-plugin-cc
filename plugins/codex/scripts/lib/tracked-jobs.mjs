@@ -137,7 +137,7 @@ export async function runTrackedJob(job, runner, options = {}) {
       terminationUnconfirmed: error.code === "TERMINATION_UNCONFIRMED",
       errorDetails: { ...current.errorDetails, name: error.name, code: error.code, rpcCode: error.rpcCode, data: error.data, message: error.message },
       errorMessage: error.code === "TERMINATION_UNCONFIRMED" ? error.message : current.cancelReason ?? error.message, pid: null, completedAt: nowIso(),
-      recoveryCommand: recoveryCommand(current)
+      recoveryCommand: error.code === "TURN_NOT_ACCEPTED" ? null : recoveryCommand(current)
     }));
     appendLogLine(running.logFile, `Failed: ${finished.errorMessage}`);
     throw error;

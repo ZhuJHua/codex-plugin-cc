@@ -212,6 +212,8 @@ Fresh tasks use the resolved OpenAI model to select guidance for GPT-6, GPT-6.1,
 
 For long-running tasks and adversarial reviews, select `--effort persistent` when your Codex model supports [Persistent mode](https://learn.chatgpt.com/docs/long-running-work?surface=cli). Omit the flag to keep your configured effort. Native review does not accept `--effort`.
 
+For an agreed parallel cross-review, start the Codex review with `--background`, inspect the same stable changes independently, then await the job before editing. An `inconclusive` verdict indicates missing evidence. Invalid review output fails the job. See [review outcomes](docs/reliability.md#adversarial-review-outcomes).
+
 Adversarial reviews require evidence for material findings and report limitations when inspection is incomplete. The optional stop gate considers only changes attributable to the previous turn; if the runtime has no evidence to attribute edits to that turn, it allows the stop with a limitation instead of treating all dirty files as new changes.
 
 See [prompt design and validation](docs/prompting.md) for official sources, the prompt surfaces, and representative evaluation cases.

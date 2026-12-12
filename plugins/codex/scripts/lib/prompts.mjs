@@ -18,7 +18,7 @@ export function buildTaskPrompt(rootDir, request, { model, modelProvider }) {
   let handoff = standardHandoff("concise");
   if (modelProvider === "openai") {
     if (/^gpt-6\.3-astra(?:-|$)/.test(model ?? "")) {
-      guidance = "Check assumptions against evidence. If an approach fails, try another within scope. Finish independent work even if part is blocked. Verify the requested outcome and ask before substituting a different result.";
+      guidance = "Check assumptions against evidence. If an approach fails, try another within scope. Finish independent work even if part is blocked. Verify the requested outcome against the acceptance criteria. Do not silently substitute a different result.";
       handoff = "answer directly, including relevant changes, verification results and any blockers";
     } else if (/^gpt-6\.2(?:-|$)/.test(model ?? "")) {
       guidance = "Proceed on reasonable, reversible assumptions within scope and state material assumptions in the handoff. Before handing back, check the result against the requested outcome and finish any remaining authorized steps. For code changes, reuse suitable repository patterns and preserve behavior outside the requested change.";

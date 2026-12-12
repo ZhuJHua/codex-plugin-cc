@@ -54,6 +54,7 @@ test("fresh task guidance distinguishes OpenAI model families and falls back for
   assert.match(astra, /Check assumptions against evidence/);
   assert.match(astra, /Finish independent work/);
   assert.match(astra, /Verify the requested outcome/);
+  assert.match(astra, /report the blocker and the decision needed to the host/);
   assert.match(astra, /Honor any explicit output format\. Otherwise answer directly/);
   assert.doesNotMatch(astra, /changed files, checks actually run/);
   assert.equal(build("gpt-6.3-astra-2026-12-11"), astra);

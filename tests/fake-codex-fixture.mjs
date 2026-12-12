@@ -209,6 +209,12 @@ function structuredReviewPayload() {
     if (BEHAVIOR === "invalid-json") {
       return "not valid json";
     }
+    if (BEHAVIOR === "invalid-verdict") {
+      return JSON.stringify({ verdict: "needs-attention", summary: "Missing findings.", findings: [], next_steps: [] });
+    }
+    if (BEHAVIOR === "inconclusive") {
+      return JSON.stringify({ verdict: "inconclusive", summary: "Missing baseline.", findings: [], next_steps: ["Provide a baseline."] });
+    }
     if (BEHAVIOR === "adversarial-clean") {
       return JSON.stringify({
         verdict: "approve",
@@ -518,8 +524,12 @@ rl.on("line", (line) => {
         state.turnHistory = [...(state.turnHistory || []), state.lastTurnStart];
         saveState(state);
         const terminalError = { message: BEHAVIOR.startsWith("capacity") ? "Selected model is at capacity" : "root terminal failure", codexErrorInfo: BEHAVIOR.startsWith("capacity") ? "serverOverloaded" : "other" };
-        if (BEHAVIOR === "capacity-rpc-once" && state.turnHistory.length === 1) {
-          fs.writeFileSync(path.join(thread.cwd, "partial-edit.txt"), "applied once");
+        if ((BEHAVIOR === "capacity-rpc-once" && state.turnHistory.length === 1) ||
+            (BEHAVIOR === "capacity-rpc-followup" && state.turnHistory.length === 2) ||
+            BEHAVIOR === "capacity-rpc-always" || BEHAVIOR === "capacity-ambiguous") {
+          if (BEHAVIOR === "capacity-ambiguous") {
+            send({ method: "turn/started", params: { threadId: thread.id, turn: buildTurn(turnId) } });
+          }
           send({ id: message.id, error: { code: -32000, message: "Selected model is at capacity", data: { codexErrorInfo: "serverOverloaded" } } });
           break;
         }
